@@ -1,0 +1,88 @@
+import unittest as u
+from rescue import *
+import rescue as app
+from unittest.mock import patch
+
+class Test(u.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root=Path(self.tmp.name)
+        self.lib=self.root/'lib'
+        self.lib.mkdir()
+        (self.lib/'a.jpg').write_bytes(b'original')
+        self.z=self.root/'01.zip'
+        with zipfile.ZipFile(self.z,'w') as z:
+            z.writestr('a.jpg',b'other')
+            z.writestr('same.png',b'original')
+            z.writestr('nested/b.jfif',b'jfif')
+            z.writestr('../../escape.jpg',b'escape')
+            z.writestr('same.png.json',json.dumps({'photoTakenTime':{'timestamp':'123'}}))
+        self.d=dict(mode='local',src=str(self.root),target=str(self.lib))
+    def test_copy(self):
+        a=scan(self.d)
+        self.assertEqual(a['rows'][0]['note'],'同名但内容不同')
+        self.assertEqual(a['rows'][1]['status'],'已匹配')
+        with self.assertRaises(ValueError): export(a,[1],self.root)
+        with self.assertRaises(ValueError): export(a,[0],self.lib)
+        p=Path(export(a,[0,2,3],self.root))
+        self.assertEqual((p/'00003_escape.jpg').read_bytes(),b'escape')
+        for f in p.iterdir(): shutil.copy(f,self.lib)
+        self.assertTrue(all(r['status']=='已匹配' for r in scan(self.d)['rows']))
+    def test_broken(self):
+        self.z.write_bytes(b'broken')
+        with self.assertRaises(zipfile.BadZipFile): scan(self.d)
+    def test_changed(self):
+        a=scan(self.d)
+        with zipfile.ZipFile(self.z,'w') as z:z.writestr('a.jpg',b'different')
+        with self.assertRaises(ValueError):export(a,[0],self.root)
+    def test_log(self):
+        p=self.root/'run.log'
+        p.write_text('WRN file=dir:b.jfif reason=useless file')
+        self.assertIn('忽略格式',scan(dict(self.d,log=str(p)))['rows'][2]['note'])
+    def test_demo(self):
+        app.run(dict(action='scan',mode='demo'))
+        a=app.result
+        self.addCleanup(shutil.rmtree,a['src'])
+        self.assertEqual(Counter(x['status'] for x in a['rows']),{'未匹配':2,'已匹配':4,'重复':1,'未核验':1})
+        app.run(dict(action='copy',session=a['session'],ids=[2,5],out=a['src']))
+        app.run(dict(action='simulate'))
+        self.assertEqual(sum(x['status']=='已匹配' for x in scan(a)['rows']),6)
+    def test_api(self):
+        class Mock(BaseHTTPRequestHandler):
+            def log_message(self,*a):pass
+            def do_POST(self):
+                if self.headers['x-api-key']!='valid':return self.send_error(403)
+                self.send_response(200);self.end_headers()
+                page=json.loads(self.rfile.read(int(self.headers['Content-Length']))).get('cursor')
+                data=b'original' if page else b'jfif'
+                x=dict(checksum=base64.b64encode(hashlib.sha1(data).digest()).decode(),originalFileName='old.jpg',fileCreatedAt='2026-01-01T00:00:00Z')
+                self.wfile.write(json.dumps(dict(assets=dict(count=1,items=[x],nextCursor=None if page else 'abc',nextPage=None))).encode())
+        s=ThreadingHTTPServer(('127.0.0.1',0),Mock)
+        threading.Thread(target=s.serve_forever,daemon=True).start()
+        self.addCleanup(s.server_close); self.addCleanup(s.shutdown)
+        d=dict(self.d,mode='api',url='http://127.0.0.1:'+str(s.server_port),key='valid')
+        a=scan(d)
+        self.assertEqual([x['status'] for x in a['rows']],['未匹配','需复核','已匹配','未匹配'])
+        with self.assertRaises(request.HTTPError): scan(dict(d,key='bad'))
+        with self.assertRaises(ValueError): scan(dict(d,url='http://example.com'))
+    def test_http(self):
+        s=ThreadingHTTPServer(('127.0.0.1',0),Handler)
+        app.host='127.0.0.1:'+str(s.server_port)
+        threading.Thread(target=s.serve_forever,daemon=True).start()
+        self.addCleanup(s.server_close); self.addCleanup(s.shutdown)
+        url='http://'+app.host
+        self.assertIn(app.token.encode(),request.urlopen(url).read())
+        with self.assertRaises(request.HTTPError):request.urlopen(url,b'{}')
+        def post(d):
+            return json.load(request.urlopen(request.Request(url,json.dumps(d).encode(),{'Origin':url,'X-Token':app.token})))
+        post(dict(self.d,action='scan'))
+        for i in range(100):
+            a=post(dict(action='poll'))
+            if not a['busy']:break
+            time.sleep(.01)
+        self.assertEqual(len(a['data']['rows']),4)
+
+    def test_gap(self):
+        self.z.rename(self.root/'takeout-003.zip')
+        with self.assertRaises(ValueError): scan(self.d)

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="250" viewBox="0 0 960 250">
+<rect width="960" height="250" rx="22" fill="#103d36"/>
+<g font-family="Helvetica,Arial,sans-serif" fill="#effaf1">
+<text x="40" y="52" font-size="24" font-weight="bold">PhotoRescue</text>
+<text x="920" y="51" text-anchor="end" fill="#a7dfce" font-size="15">DEMO   /   8 SOURCE ITEMS</text>
+<path d="M40 78H920" stroke="#447568"/>
+<g font-size="52" font-weight="bold"><text x="40" y="157">4</text><text x="258" y="157" fill="#ffca84">2</text><text x="490" y="157">1</text><text x="720" y="157">1</text></g>
+<g font-size="19"><text x="40" y="200">Matched</text><text x="258" y="200" fill="#ffca84">Unmatched</text><text x="490" y="200">Duplicate</text><text x="720" y="200">Unchecked</text></g></g></svg>

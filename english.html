@@ -1,0 +1,78 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PhotoRescue · Migration check</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1160px;padding:30px;background:#f3f5f1;color:#1c3432;font:15px/1.65 -apple-system,BlinkMacSystemFont,sans-serif}header,.line,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{justify-content:space-between;margin-bottom:30px}strong{font-size:21px;letter-spacing:-.8px}small,label,p{color:#58716c}b{color:#067965}h1{font-size:34px;letter-spacing:-1px;margin:0}p{margin:5px 0 19px}section{background:white;border:1px solid #dae3dd;border-radius:18px;padding:25px;margin:18px 0}button,input,select{font:inherit;padding:9px 14px;color:inherit;border:1px solid #d5dfdb;border-radius:10px;background:white;max-width:100%}button{cursor:pointer;font-weight:550}button:hover,button.active{background:#e0f3ed;border-color:#8dc3b6}button.primary{background:#096556;color:white;border:0;padding:11px 21px}button:disabled{opacity:.5;cursor:wait}input:not([type=checkbox]){flex:1;min-width:150px}label{display:block;margin-top:12px}nav{margin:16px 0}#msg{overflow-wrap:anywhere;color:#087565;font-weight:600}table{border-collapse:collapse;width:100%;text-align:left;font-size:14px}td,th{padding:12px 6px;border-bottom:1px solid #edf0ee;overflow-wrap:anywhere}tr:has(input:checked){background:#f0faf6}td:first-child{width:36px}td:nth-child(2){width:42%}td:nth-child(3){min-width:75px;font-weight:bold}input{accent-color:#086654}#list{max-height:440px;overflow:auto}#tabs button{flex:1;text-align:left;min-width:99px}#tabs strong{display:block;font-size:26px}summary{cursor:pointer}footer{font-size:13px;color:#61716c}[hidden]{display:none!important}@media(max-width:650px){body{padding:12px}section{padding:14px}h1{font-size:26px}}
+</style>
+<header><strong><b>◩</b> PhotoRescue</strong><small>●　Local session / Read-only originals</small><a href="/">中文</a><button id="quit">Quit app</button></header>
+<h1>Check your photo migration</h1><p>Compare Google Takeout ZIPs against a destination library and collect originals that need another look.</p>
+<section><div class="line"><select id="mode"><option value="local">Local folder / NAS</option><option value="api">Immich 4.0.1</option><option value="demo">Sample library</option></select><button id="try">Try demo →</button></div>
+<div id="inputs"><label>Source folder · all ZIP parts from one Takeout export</label><div class="line"><input id="src" placeholder="/Users/…/Takeout"><button data-p="src">Choose folder</button></div>
+<div id="local"><label>Destination library · including subfolders</label><div class="line"><input id="target" placeholder="Select originals only, excluding thumbnails and caches"><button data-p="target">Choose folder</button></div></div>
+<div id="api" hidden><label>Immich server and read-only key · asset.read</label><div class="line"><input id="url" placeholder="https://photos.example.com"><input id="key" type="password" autocomplete="off" placeholder="API Key"></div></div>
+<label>immich-go log · optional</label><div class="line"><input id="log" placeholder="Used for hints about skipped filenames"><button data-p="log">Choose file</button></div></div>
+<nav><button class="primary" id="scan">Start scan</button><small>Keep this window open. Large libraries may take hours.</small></nav><div id="msg" role="status"></div></section>
+<section id="res" hidden><strong id="title"></strong><nav id="tabs"></nav><p id="delta"></p>
+<div class="line"><input id="search" placeholder="Search paths and notes"><button id="report">Save report</button></div>
+<div id="list"><table><thead><tr><th></th><th>Source / File</th><th>Status</th><th>Evidence</th></tr></thead><tbody id="rows"></tbody></table></div>
+<nav><button id="prev">Previous</button><span id="page"></span><button id="next">Next</button><button id="all">Select unmatched on this page</button></nav>
+<p>Permissions, conversions or edits may explain unmatched files. Review manually. Never delete originals based on this report.</p>
+<div class="line"><input id="out" placeholder="Output parent folder outside the destination library"><button data-p="out">Choose folder</button></div>
+<nav><button class="primary" id="copy">Copy selected originals</button><button id="again">Check again</button><button id="simulate" hidden>Simulate import and recheck</button></nav><b id="done"></b></section>
+<footer>Only supplied ZIPs and visible items are compared. Index matches cannot guarantee recovery. Keep reports private.</footer>
+<script>
+const $=id=>document.getElementById(id),val=id=>$(id).value.trim(),wait=ms=>new Promise(r=>setTimeout(r,ms))
+let data,filter='',page=0,chosen=new Set(),visible=[],old=[],demoPath=''
+async function call(d){
+ const send=async x=>{let r=await fetch('/',{method:'POST',headers:{'X-Token':'__TOKEN__'},body:JSON.stringify({...x,en:location.pathname==="/en"})});if(!r.ok)throw Error();return r.json()}
+ document.querySelectorAll('button,input,select').forEach(x=>x.disabled=true)
+ try{let s=await send(d);while(s.busy){await wait(300);s=await send({action:'poll'});$('msg').textContent=s.msg}
+ if(s.error)alert(s.msg);return s}
+ catch(e){alert('Connection lost. Restart PhotoRescue and reload.');return {}}
+ finally{document.querySelectorAll('button,input,select').forEach(x=>x.disabled=false)}
+}
+function reset(){data=null;$('res').hidden=true;$('msg').textContent='';demoPath='';$('simulate').hidden=true}
+$('mode').onchange=()=>{reset();$('inputs').hidden=val('mode')=='demo';$('api').hidden=val('mode')!='api';$('local').hidden=val('mode')!='local';$('out').value=''}
+$('inputs').oninput=reset
+document.querySelectorAll('[data-p]').forEach(b=>b.onclick=async()=>{let field=b.dataset.p,s=await call({action:'pick',field});if(s.pick){$(field).value=s.pick;if(field!='out')reset()}})
+async function scan(recheck=false){
+ let mode=val('mode'),prev=recheck?data:null
+ $('res').hidden=true;$('done').textContent='';$('simulate').hidden=true
+ let d={action:'scan',mode,src:val('src'),target:val('target'),log:val('log'),url:val('url'),key:val('key')}
+ if(mode=='demo')Object.assign(d,{src:prev?.src||'',target:prev?.target||'',log:''})
+ let s=await call(d);if(!s.data)return
+ data=s.data;old=prev?prev.rows.filter(x=>x.status=='Unmatched').map(x=>x.h):[]
+ chosen.clear();filter='';page=0;$('search').value='';$('res').hidden=false
+ if(mode=='demo')$('out').value=data.src
+ $('title').textContent=(mode=='demo'?'Demo · ':'')+'Scan complete'
+ let matched=new Set(data.rows.filter(x=>['Matched','Review'].includes(x.status)).map(x=>x.h))
+ $('delta').textContent=prev?'Previously unmatched '+old.length+' items, now matched '+old.filter(h=>matched.has(h)).length+' items.':'Checksums compared. Only one candidate per distinct file.'
+ render();$('res').scrollIntoView()
+}
+$('try').onclick=()=>{$('mode').value='demo';$('mode').onchange();scan()}
+$('scan').onclick=()=>scan();$('again').onclick=()=>scan(true)
+function render(){
+ let a=data.rows,t=$('tabs');t.replaceChildren()
+ for(let f of ['','Unmatched','Matched','Duplicate','Review','Unchecked']){
+ let b=document.createElement('button');b.innerHTML=(f||'All')+'<strong>'+a.filter(x=>!f||x.status==f).length+'</strong>';b.className=f==filter?'active':'';b.onclick=()=>{filter=f;page=0;render()};t.append(b)}
+ let ids=a.map((_,i)=>i).filter(i=>(!filter||a[i].status==filter)&&(a[i].path+a[i].note).toLowerCase().includes(val('search').toLowerCase()))
+ page=Math.max(0,Math.min(page,Math.ceil(ids.length/100)-1));visible=ids.slice(page*100,page*100+100)
+ $('page').textContent=(page+1)+' / '+Math.max(1,Math.ceil(ids.length/100));$('rows').replaceChildren()
+ for(let i of visible){let x=a[i],tr=$('rows').insertRow(),cell=tr.insertCell()
+ if(x.status=='Unmatched'){let c=document.createElement('input');c.type='checkbox';c.checked=chosen.has(i);c.onchange=()=>{c.checked?chosen.add(i):chosen.delete(i);count()};cell.append(c)}
+ for(let v of [x.file.split('/').pop()+' / '+x.path,x.status,x.note])tr.insertCell().textContent=v
+ if(x.status=='Unmatched')tr.cells[2].style.color='#b45920'}
+ count()
+}
+function count(){$('copy').textContent='Copy selected originals ('+chosen.size+')'}
+$('search').oninput=()=>{page=0;render()};$('prev').onclick=()=>{page--;render()};$('next').onclick=()=>{page++;render()}
+$('all').onclick=()=>{visible.forEach(i=>{if(data.rows[i].status=='Unmatched')chosen.add(i)});render()}
+$('report').onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({summary:$('delta').textContent,...data},null,2)]));a.download='PhotoRescue.json';a.click()}
+$('copy').onclick=async()=>{if(!chosen.size||!val('out'))return alert('Select unmatched items and an output folder')
+ let s=await call({action:'copy',session:data.session,ids:[...chosen],out:val('out')});$('done').textContent=s.msg||''
+ if(s.path&&data.mode=='demo'){demoPath=s.path;$('simulate').hidden=false}}
+$('simulate').onclick=async()=>{let s=await call({action:'simulate'});if(!s.error)scan(true)}
+$('quit').onclick=async()=>{await callQuit()}
+async function callQuit(){
+ let r=await fetch('/',{method:'POST',headers:{'X-Token':'__TOKEN__'},body:JSON.stringify({action:'quit'})})
+ if(r.ok)document.body.textContent='PhotoRescue · Session closed / 已退出'
+}
+</script></html>
