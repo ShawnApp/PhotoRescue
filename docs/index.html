@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PhotoRescue — Check a Google Takeout migration on Mac</title>
+<meta name="description" content="Compare Google Photos Takeout ZIPs with a local folder, NAS or Immich. Review unmatched originals and copy them out on your Mac.">
+<style>
+*{box-sizing:border-box}body{max-width:1040px;margin:auto;padding:28px 5%;background:#f6f6f0;color:#133a33;font:17px/1.55 -apple-system,BlinkMacSystemFont,system-ui,sans-serif}
+header,nav,.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}a{color:#116958;text-underline-offset:4px}header b{font-size:22px;letter-spacing:-1px}h1{font-size:clamp(38px,6.4vw,70px);line-height:1.03;letter-spacing:-.05em;margin:60px 0 22px;max-width:830px}p{max-width:720px}nav{justify-content:flex-start;margin:26px 0 12px}button,.cta{font:inherit;font-weight:600;cursor:pointer;border:0;border-radius:10px;padding:12px 20px;background:#116958;color:white;text-decoration:none}button:hover,.cta:hover{background:#17443d}small,footer{color:#526860;font-size:14px}section{background:white;border:1px solid #d5dfd6;padding:clamp(15px,4vw,32px);border-radius:22px;margin:32px 0}h2{letter-spacing:-.035em;margin:0;font-size:26px}article{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;align-items:center;border-top:1px solid #e3e9e3;padding:14px 0;font-size:15px}article b{color:#94521e}#summary{font-size:19px;font-weight:650}footer{margin:36px 0}code{background:#eaf1e9;padding:3px}@media(max-width:600px){article{grid-template-columns:1fr 1fr}article span:last-child{grid-column:1/-1}}
+</style>
+<header><b>◩ PhotoRescue</b><a href="https://github.com/ShawnApp/PhotoRescue">ShawnApp / GitHub ↗</a></header>
+<h1>Which photos made it across?</h1>
+<p>Moving out of Google Photos? Compare your Takeout ZIPs with a folder, a mounted NAS or an Immich library. Copy selected originals into a separate folder and check again after importing.</p>
+<nav><a class="cta" href="https://github.com/ShawnApp/PhotoRescue/releases/download/v0.1.0-beta.1/PhotoRescue-macOS-arm64.zip">Download for Apple Silicon</a><a href="https://github.com/ShawnApp/PhotoRescue/releases/tag/v0.1.0-beta.1">Beta notes &amp; checksums</a></nav>
+<small>Free beta · English / 中文 · Ad hoc signed, no Apple notarization. <a href="https://github.com/ShawnApp/PhotoRescue#run-from-source">Run from source</a></small>
+<section>
+<div class="bar"><h2>Try a sample migration</h2><small>Simulated data · no uploads</small></div>
+<p id="summary" aria-live="polite"></p>
+<div id="table"></div>
+<nav><button id="redo">Simulate importing both files</button></nav>
+<small>This preview uses fictional records. The Mac app compares actual file checksums. Only you decide which files to import.</small>
+</section>
+<h2>Keep the originals</h2>
+<p>Unmatched files can be edits, conversions or items hidden by permissions. Never delete a backup based on these results. Immich support is experimental and has only been tested against a simulated API.</p>
+<p>Testing with your own export? <a href="https://github.com/ShawnApp/PhotoRescue/issues/new">Tell us what was hard to verify</a>. Please share synthetic examples only. Keep photos, keys, paths and reports private.</p>
+<footer>PhotoRescue by ShawnApp · Independent project · <a href="https://github.com/ShawnApp/PhotoRescue/blob/main/使用说明.md">中文指南</a></footer>
+<script>
+let after=false;
+function render(){
+document.getElementById('summary').textContent=after?'6 matched · 0 unmatched · 1 duplicate · 1 unchecked':'4 matched · 2 unmatched · 1 duplicate · 1 unchecked';
+const table=document.getElementById('table');table.replaceChildren();
+for(const [file,status,reason] of [['Station.png','Unmatched','No matching content'],['Valley.png','Unmatched','Same name, different content'],['Coast.png','Duplicate','Already in an earlier ZIP'],['Live.heic','Unchecked','Unsupported format']]){
+const row=document.createElement('article'),found=after&&status==='Unmatched';
+for(const v of [file,found?'Matched':status,found?'Found on recheck':reason]){
+const el=document.createElement(v==='Unmatched'?'b':'span');el.textContent=v;row.append(el)}
+table.append(row)}
+document.getElementById('redo').textContent=after?'Reset sample':'Simulate importing both files'}
+document.getElementById('redo').onclick=()=>{after=!after;render()};render()
+</script></html>

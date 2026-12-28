@@ -4,6 +4,8 @@
 
 After a Google Photos migration, which originals still need attention? Compare a set of Takeout ZIPs against a folder, a mounted NAS or an Immich index. Review unmatched files, copy selected originals into a separate folder and check again after importing them yourself.
 
+[Download Mac beta](https://github.com/ShawnApp/PhotoRescue/releases/download/v0.1.0-beta.1/PhotoRescue-macOS-arm64.zip) · [Release notes and checksums](https://github.com/ShawnApp/PhotoRescue/releases/tag/v0.1.0-beta.1) · [Report an issue](https://github.com/ShawnApp/PhotoRescue/issues/new)
+
 ![Example scan with two unmatched files](preview.svg)
 
 ## Try it with sample data
