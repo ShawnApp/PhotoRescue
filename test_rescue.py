@@ -83,10 +83,17 @@ class Test(u.TestCase):
             time.sleep(.01)
         self.assertEqual(len(a['data']['rows']),4)
 
-    def test_crc_guard(self):
-        with patch.object(zipfile.ZipFile, 'testzip', return_value='nested/b.jpg'):
-            with self.assertRaisesRegex(ValueError, 'ZIP 完整性校验失败'):
-                scan(self.d)
+    def test_unsupported_member_crc_is_still_checked(self):
+        damaged=self.root/'unsupported-corrupt.zip'
+        with zipfile.ZipFile(damaged,'w',compression=zipfile.ZIP_STORED) as z:
+            z.writestr('animation.gif',b'GIF89a-payload')
+        raw=bytearray(damaged.read_bytes())
+        name_len=int.from_bytes(raw[26:28],'little')
+        extra_len=int.from_bytes(raw[28:30],'little')
+        raw[30+name_len+extra_len] ^= 0x01
+        damaged.write_bytes(raw)
+        with self.assertRaisesRegex(ValueError,'ZIP 完整性校验失败'):
+            scan(self.d)
 
     def test_empty_and_unsupported_are_explicit(self):
         with zipfile.ZipFile(self.z,'a') as z:
