@@ -8,14 +8,14 @@ This checklist is the acceptance contract for the next public beta. A checkbox i
 - [ ] Missing split volume: numbered Takeout sequences with a gap are rejected. Also manually verify unnumbered exports because filenames cannot prove Google exported every cloud item.
 - [ ] Unsupported media: unsupported extensions remain visible as unchecked entries with the extension and reason. Verify all report paths and counts.
 - [x] Empty and zero-byte files: explicitly marked unchecked; regression test added.
-- [ ] Duplicate content: distinguish duplicate source entries from a destination match.
-- [ ] Same-name/different-content: keep as unmatched/review; never overwrite.
+- [x] Duplicate content: distinguish repeated source content from destination matches; synthetic demo asserts a repeated source entry is classified separately.
+- [x] Same-name/different-content: remains unmatched; export uses generated names and never overwrites originals; regression test covers this.
 - [ ] ZIP path traversal: export only safe generated names into a user-selected directory outside the destination library.
 - [x] ZIP symlink entries: not followed and explicitly marked unchecked; regression test added.
 - [x] Encrypted ZIP entries: explicitly marked unchecked; readable entries in the same archive are still CRC-validated; regression test added.
-- [ ] Destination stability: abort if source archive changes after scan; verify copied bytes against the recorded digest.
+- [x] Destination/source stability: selected member identity is rechecked and copied bytes are verified against the recorded digest; regression test covers a changed source archive.
 - [ ] Immich API: use HTTPS remotely, require least-privilege read-only key, reject redirects, test pagination, and never put credentials in reports.
-- [ ] Reports: warn that paths and checksums may be sensitive; do not transmit telemetry.
+- [x] Reports: UI and README warn that paths/checksums are sensitive; report export is local-only and no telemetry is implemented.
 
 ## P1 — metadata correctness
 
@@ -29,7 +29,7 @@ This checklist is the acceptance contract for the next public beta. A checkbox i
 - [ ] Benchmark 10k, 100k and 1m media entries on documented hardware.
 - [ ] Report bytes read, elapsed time, supported formats, unsupported formats and errors.
 - [ ] Support resumable scans only after cache invalidation and archive identity are designed.
-- [ ] Keep report export local and make JSON schema versioned.
+- [x] Keep report export local and make JSON schema versioned (`schema_version: 1`); session token is excluded.
 
 ## Release evidence
 
