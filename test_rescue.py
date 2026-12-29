@@ -100,6 +100,14 @@ class Test(u.TestCase):
         self.assertEqual(unsupported['status'],'未核验')
         self.assertIn('.gif',unsupported['note'])
 
+    def test_duplicate_zip_member_paths_abort_scan(self):
+        duplicate=self.root/'duplicate.zip'
+        with zipfile.ZipFile(duplicate,'w') as z:
+            z.writestr('same.jpg',b'first')
+            z.writestr('same.jpg',b'second')
+        with self.assertRaisesRegex(ValueError,'重复条目路径'):
+            scan(self.d)
+
     def test_real_member_crc_corruption_aborts_scan(self):
         damaged=self.root/'damaged.zip'
         with zipfile.ZipFile(damaged,'w',compression=zipfile.ZIP_STORED) as z:
