@@ -71,6 +71,13 @@ def demo():
             if n==2: z.writestr('相册/现场.heic',b'demo')
     return folder,target
 
+def drain_member(z,member,archive):
+    try:
+        with z.open(member) as stream:
+            while stream.read(1048576): pass
+    except (zipfile.BadZipFile, RuntimeError, EOFError, OSError, zlib.error) as exc:
+        raise ValueError(f'ZIP 完整性校验失败：{archive.name} · {member.filename} · {str(exc)[:120]}')
+
 def scan(d,progress=lambda s:None):
     mode=d['mode']
     if mode=='demo':
@@ -124,18 +131,15 @@ def scan(d,progress=lambda s:None):
                 status='未核验'; note=f'格式暂不支持（{p.suffix.lower() or "无扩展名"}）'; h=''
                 unix_mode=(m.external_attr >> 16) & 0o170000
                 if is_json:
-                    if not (m.flag_bits & 0x1) and unix_mode != 0o120000:
-                        try:
-                            with z.open(m) as stream:
-                                while stream.read(1048576): pass
-                        except (zipfile.BadZipFile, RuntimeError, EOFError, OSError, zlib.error) as exc:
-                            raise ValueError(f'ZIP 完整性校验失败：{file.name} · {m.filename} · {str(exc)[:120]}')
+                    if not (m.flag_bits & 0x1): drain_member(z,m,file)
                     continue
                 if m.flag_bits & 0x1:
                     note='ZIP 加密条目，无法核验'
                 elif unix_mode == 0o120000:
+                    drain_member(z,m,file)
                     note='ZIP 符号链接条目，未跟随或核验'
                 elif m.file_size == 0:
+                    drain_member(z,m,file)
                     note='空文件（0 bytes），未进行内容匹配'
                 elif p.suffix.lower() in ('.jpg','.jpeg','.jfif','.png','.mp4'):
                     try:
@@ -162,11 +166,7 @@ def scan(d,progress=lambda s:None):
                         if name in log: note+=' · 同名日志提示'+log[name]
                     seen.add(h)
                 else:
-                    try:
-                        with z.open(m) as stream:
-                            while stream.read(1048576): pass
-                    except (zipfile.BadZipFile, RuntimeError, EOFError, OSError, zlib.error) as exc:
-                        raise ValueError(f'ZIP 完整性校验失败：{file.name} · {m.filename} · {str(exc)[:120]}')
+                    drain_member(z,m,file)
                 rows.append(dict(file=str(file),path=m.filename,i=i,h=h,status=status,note=note))
     if not rows: raise ValueError('没有媒体条目')
     return dict(session=secrets.token_hex(12),rows=rows,src=str(src),target=str(target or ''),mode=mode)
