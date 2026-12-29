@@ -100,6 +100,36 @@ class Test(u.TestCase):
         self.assertEqual(unsupported['status'],'未核验')
         self.assertIn('.gif',unsupported['note'])
 
+    def test_encrypted_entry_is_unchecked_without_blocking_readable_entries(self):
+        locked=self.root/'locked.zip'
+        with zipfile.ZipFile(locked,'w') as z:
+            z.writestr('locked.jpg',b'private')
+            z.writestr('readable.png',b'public')
+        raw=bytearray(locked.read_bytes())
+        local=raw.find(b'PK\\x03\\x04')
+        central=raw.find(b'PK\\x01\\x02')
+        flags=int.from_bytes(raw[local+6:local+8],'little') | 1
+        raw[local+6:local+8]=flags.to_bytes(2,'little')
+        flags=int.from_bytes(raw[central+8:central+10],'little') | 1
+        raw[central+8:central+10]=flags.to_bytes(2,'little')
+        locked.write_bytes(raw)
+        a=scan(self.d)
+        rows={r['path']:r for r in a['rows']}
+        self.assertEqual(rows['locked.jpg']['status'],'未核验')
+        self.assertIn('加密',rows['locked.jpg']['note'])
+
+    def test_zip_symlink_is_not_treated_as_photo(self):
+        link=self.root/'symlink.zip'
+        info=zipfile.ZipInfo('linked.jpg')
+        info.create_system=3
+        info.external_attr=(0o120777 << 16)
+        with zipfile.ZipFile(link,'w') as z:
+            z.writestr(info,b'target.jpg')
+        a=scan(self.d)
+        row=next(r for r in a['rows'] if r['path']=='linked.jpg')
+        self.assertEqual(row['status'],'未核验')
+        self.assertIn('符号链接',row['note'])
+
     def test_gap(self):
         self.z.rename(self.root/'takeout-003.zip')
         with self.assertRaises(ValueError): scan(self.d)
