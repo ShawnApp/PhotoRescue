@@ -117,8 +117,15 @@ def scan(d,progress=lambda s:None):
                 if m.is_dir() or m.filename.lower().endswith('.json'): continue
                 if i%10==0: progress(f'{file.name} · 已检查 {len(rows)} 项')
                 p=Path(m.filename); name=p.name
-                status='未核验'; note='格式暂不支持'; h=''
-                if p.suffix.lower() in ('.jpg','.jpeg','.jfif','.png','.mp4') and m.file_size:
+                status='未核验'; note=f'格式暂不支持（{p.suffix.lower() or "无扩展名"}）'; h=''
+                unix_mode=(m.external_attr >> 16) & 0o170000
+                if m.flag_bits & 0x1:
+                    note='ZIP 加密条目，无法核验'
+                elif unix_mode == 0o120000:
+                    note='ZIP 符号链接条目，未跟随或核验'
+                elif m.file_size == 0:
+                    note='空文件（0 bytes），未进行内容匹配'
+                elif p.suffix.lower() in ('.jpg','.jpeg','.jfif','.png','.mp4'):
                     with z.open(m) as f: h=digest(f)
                     if h in seen: status,note='重复','源包中已有相同内容'
                     elif h in idx:
