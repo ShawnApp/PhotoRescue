@@ -158,6 +158,15 @@ class Test(u.TestCase):
         self.assertEqual(row['status'],'未核验')
         self.assertIn('符号链接',row['note'])
 
+    def test_middle_split_volume_gap_aborts_scan(self):
+        first=self.root/'takeout-001.zip'
+        third=self.root/'takeout-003.zip'
+        self.z.rename(first)
+        with zipfile.ZipFile(third,'w') as z:
+            z.writestr('photo.jpg',b'photo')
+        with self.assertRaisesRegex(ValueError,'分卷编号缺口'):
+            scan(self.d)
+
     def test_gap(self):
         self.z.rename(self.root/'takeout-003.zip')
         with self.assertRaises(ValueError): scan(self.d)
