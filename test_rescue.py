@@ -83,6 +83,11 @@ class Test(u.TestCase):
             time.sleep(.01)
         self.assertEqual(len(a['data']['rows']),4)
 
+    def test_crc_guard(self):
+        with patch.object(zipfile.ZipFile, 'testzip', return_value='nested/b.jpg'):
+            with self.assertRaisesRegex(ValueError, 'ZIP 完整性校验失败'):
+                scan(self.d)
+
     def test_gap(self):
         self.z.rename(self.root/'takeout-003.zip')
         with self.assertRaises(ValueError): scan(self.d)
