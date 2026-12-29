@@ -4,13 +4,15 @@ This checklist is the acceptance contract for the next public beta. A checkbox i
 
 ## P0 — correctness and safety
 
-- [ ] Corrupt ZIP member: the scan aborts with the archive and member identified. A partial scan must never be labelled complete.
+- [x] Corrupt ZIP member: CRC validation aborts with the archive and member identified; regression coverage includes an actually corrupted stored member. A partial scan must never be labelled complete.
 - [ ] Missing split volume: numbered Takeout sequences with a gap are rejected. Also manually verify unnumbered exports because filenames cannot prove Google exported every cloud item.
-- [ ] Unsupported media: every skipped entry is visible in the report with its extension and reason. Unsupported is never counted as matched or absent.
-- [ ] Empty and zero-byte files: classify explicitly; do not silently omit.
+- [ ] Unsupported media: unsupported extensions remain visible as unchecked entries with the extension and reason. Verify all report paths and counts.
+- [x] Empty and zero-byte files: explicitly marked unchecked; regression test added.
 - [ ] Duplicate content: distinguish duplicate source entries from a destination match.
 - [ ] Same-name/different-content: keep as unmatched/review; never overwrite.
-- [ ] ZIP path traversal and symlink entries: export only safe generated names into a user-selected directory outside the destination library.
+- [ ] ZIP path traversal: export only safe generated names into a user-selected directory outside the destination library.
+- [x] ZIP symlink entries: not followed and explicitly marked unchecked; regression test added.
+- [x] Encrypted ZIP entries: explicitly marked unchecked; readable entries in the same archive are still CRC-validated; regression test added.
 - [ ] Destination stability: abort if source archive changes after scan; verify copied bytes against the recorded digest.
 - [ ] Immich API: use HTTPS remotely, require least-privilege read-only key, reject redirects, test pagination, and never put credentials in reports.
 - [ ] Reports: warn that paths and checksums may be sensitive; do not transmit telemetry.
@@ -38,4 +40,4 @@ For each release attach:
 4. Real-world test matrix with private paths, hostnames, names and images removed.
 5. Known limitations and rollback instructions.
 
-Do not publish a release as production-ready while any P0 item is unchecked. The current beta has only synthetic tests and a simulated Immich API; live-server and multi-terabyte validation remain outstanding.
+Do not publish a release as production-ready while any P0 item is unchecked. The current beta has only synthetic fixtures and a simulated Immich API; live-server and multi-terabyte validation remain outstanding. The checks marked complete above are implemented with regression tests, but the CI matrix must pass before they count as release evidence.
