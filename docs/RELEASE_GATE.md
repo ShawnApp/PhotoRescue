@@ -5,7 +5,7 @@ This checklist is the acceptance contract for the next public beta. A checkbox i
 ## P0 — correctness and safety
 
 - [x] Corrupt ZIP member: CRC validation aborts with the archive and member identified; regression coverage includes corrupted supported and unsupported entries. CRC is checked during the single scan pass to avoid decompressing multi-GB archives twice.
-- [ ] Missing split volume: numbered Takeout sequences with a gap are rejected. Also manually verify unnumbered exports because filenames cannot prove Google exported every cloud item.
+- [x] Missing split volume: numbered Takeout sequences reject missing first or middle volumes; regression tests cover both. Unnumbered exports still require manual verification because filenames cannot prove Google exported every cloud item.
 - [ ] Unsupported media: unsupported extensions remain visible as unchecked entries with the extension and reason. Verify all report paths and counts.
 - [x] Empty and zero-byte files: explicitly marked unchecked; regression test added.
 - [x] Duplicate content: distinguish repeated source content from destination matches; synthetic demo asserts a repeated source entry is classified separately.
