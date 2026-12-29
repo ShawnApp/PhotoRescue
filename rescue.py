@@ -123,31 +123,27 @@ def scan(d,progress=lambda s:None):
                 p=Path(m.filename); name=p.name
                 status='未核验'; note=f'格式暂不支持（{p.suffix.lower() or "无扩展名"}）'; h=''
                 unix_mode=(m.external_attr >> 16) & 0o170000
+                if is_json:
+                    if not (m.flag_bits & 0x1) and unix_mode != 0o120000:
+                        try:
+                            with z.open(m) as stream:
+                                while stream.read(1048576): pass
+                        except (zipfile.BadZipFile, RuntimeError, EOFError, OSError, zlib.error) as exc:
+                            raise ValueError(f'ZIP 完整性校验失败：{file.name} · {m.filename} · {str(exc)[:120]}')
+                    continue
                 if m.flag_bits & 0x1:
                     note='ZIP 加密条目，无法核验'
                 elif unix_mode == 0o120000:
                     note='ZIP 符号链接条目，未跟随或核验'
-                elif is_json:
-                    try:
-                        with z.open(m) as stream:
-                            while stream.read(1048576): pass
-                    except (zipfile.BadZipFile, RuntimeError, EOFError, OSError, zlib.error) as exc:
-                        raise ValueError(f'ZIP 完整性校验失败：{file.name} · {m.filename} · {str(exc)[:120]}')
-                    continue
                 elif m.file_size == 0:
                     note='空文件（0 bytes），未进行内容匹配'
                 elif p.suffix.lower() in ('.jpg','.jpeg','.jfif','.png','.mp4'):
                     try:
-                        with z.open(m) as f: h=digest(f)
+                        with z.open(m) as stream: h=digest(stream)
                     except (zipfile.BadZipFile, RuntimeError, EOFError, OSError, zlib.error) as exc:
                         raise ValueError(f'ZIP 完整性校验失败：{file.name} · {m.filename} · {str(exc)[:120]}')
-                    if h in seen: status,note='重复','源包中已有相同内容'
-                else:
-                    try:
-                        with z.open(m) as stream:
-                            while stream.read(1048576): pass
-                    except (zipfile.BadZipFile, RuntimeError, EOFError, OSError, zlib.error) as exc:
-                        raise ValueError(f'ZIP 完整性校验失败：{file.name} · {m.filename} · {str(exc)[:120]}')
+                    if h in seen:
+                        status,note='重复','源包中已有相同内容'
                     elif h in idx:
                         status,note='已匹配','内容校验值相同'
                         for suffix in ('.json','.supplemental-metadata.json'):
@@ -165,6 +161,12 @@ def scan(d,progress=lambda s:None):
                         note='同名但内容不同' if name.casefold() in names else '当前索引未找到相同内容'
                         if name in log: note+=' · 同名日志提示'+log[name]
                     seen.add(h)
+                else:
+                    try:
+                        with z.open(m) as stream:
+                            while stream.read(1048576): pass
+                    except (zipfile.BadZipFile, RuntimeError, EOFError, OSError, zlib.error) as exc:
+                        raise ValueError(f'ZIP 完整性校验失败：{file.name} · {m.filename} · {str(exc)[:120]}')
                 rows.append(dict(file=str(file),path=m.filename,i=i,h=h,status=status,note=note))
     if not rows: raise ValueError('没有媒体条目')
     return dict(session=secrets.token_hex(12),rows=rows,src=str(src),target=str(target or ''),mode=mode)
