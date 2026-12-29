@@ -1,5 +1,5 @@
 from language import english
-import os, json, zipfile, hashlib, base64, tempfile, shutil, threading, subprocess, webbrowser, secrets, sys, time, re
+import os, json, zipfile, hashlib, base64, tempfile, shutil, threading, subprocess, webbrowser, secrets, sys, time, re, zlib
 from pathlib import Path
 from urllib import request,parse
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
@@ -108,11 +108,22 @@ def scan(d,progress=lambda s:None):
     rows=[]; seen=set()
     for file in files:
         with zipfile.ZipFile(file) as z:
-            # Verify every member's CRC before trusting any scan result. This is a
-            # full read, but avoids presenting a damaged archive as a clean audit.
-            bad_member = z.testzip()
-            if bad_member is not None:
-                raise ValueError(f'ZIP 完整性校验失败：{file.name} · {bad_member}')
+            # Verify every readable member's CRC before trusting scan results.
+            # Encrypted entries cannot be checked without a password, so keep them
+            # explicitly unverified while still validating all other members.
+            members=z.infolist()
+            if any(m.flag_bits & 0x1 for m in members):
+                for member in members:
+                    if member.is_dir() or member.flag_bits & 0x1: continue
+                    try:
+                        with z.open(member) as stream:
+                            while stream.read(1048576): pass
+                    except (zipfile.BadZipFile, RuntimeError, EOFError, OSError, zlib.error) as exc:
+                        raise ValueError(f'ZIP 完整性校验失败：{file.name} · {member.filename} · {str(exc)[:120]}')
+            else:
+                bad_member = z.testzip()
+                if bad_member is not None:
+                    raise ValueError(f'ZIP 完整性校验失败：{file.name} · {bad_member}')
             for i,m in enumerate(z.infolist()):
                 if m.is_dir() or m.filename.lower().endswith('.json'): continue
                 if i%10==0: progress(f'{file.name} · 已检查 {len(rows)} 项')
