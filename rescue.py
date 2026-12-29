@@ -108,6 +108,11 @@ def scan(d,progress=lambda s:None):
     rows=[]; seen=set()
     for file in files:
         with zipfile.ZipFile(file) as z:
+            # Verify every member's CRC before trusting any scan result. This is a
+            # full read, but avoids presenting a damaged archive as a clean audit.
+            bad_member = z.testzip()
+            if bad_member is not None:
+                raise ValueError(f'ZIP 完整性校验失败：{file.name} · {bad_member}')
             for i,m in enumerate(z.infolist()):
                 if m.is_dir() or m.filename.lower().endswith('.json'): continue
                 if i%10==0: progress(f'{file.name} · 已检查 {len(rows)} 项')
