@@ -108,28 +108,17 @@ def scan(d,progress=lambda s:None):
     rows=[]; seen=set()
     for file in files:
         with zipfile.ZipFile(file) as z:
-            # Verify every readable member's CRC before trusting scan results.
-            # Encrypted entries cannot be checked without a password, so keep them
-            # explicitly unverified while still validating all other members.
+            # Reject duplicate paths: ZipInfo lookup and sidecar association would
+            # otherwise be ambiguous. Validate each readable member while scanning
+            # it, avoiding a second full decompression pass over multi-GB archives.
             members=z.infolist()
             member_names=[m.filename for m in members if not m.is_dir()]
             duplicates=[name for name,count in Counter(member_names).items() if count>1]
             if duplicates:
                 raise ValueError(f'ZIP 存在重复条目路径，无法无歧义核验：{file.name} · {duplicates[0]}')
-            if any(m.flag_bits & 0x1 for m in members):
-                for member in members:
-                    if member.is_dir() or member.flag_bits & 0x1: continue
-                    try:
-                        with z.open(member) as stream:
-                            while stream.read(1048576): pass
-                    except (zipfile.BadZipFile, RuntimeError, EOFError, OSError, zlib.error) as exc:
-                        raise ValueError(f'ZIP 完整性校验失败：{file.name} · {member.filename} · {str(exc)[:120]}')
-            else:
-                bad_member = z.testzip()
-                if bad_member is not None:
-                    raise ValueError(f'ZIP 完整性校验失败：{file.name} · {bad_member}')
-            for i,m in enumerate(z.infolist()):
-                if m.is_dir() or m.filename.lower().endswith('.json'): continue
+            for i,m in enumerate(members):
+                if m.is_dir(): continue
+                is_json=m.filename.lower().endswith('.json')
                 if i%10==0: progress(f'{file.name} · 已检查 {len(rows)} 项')
                 p=Path(m.filename); name=p.name
                 status='未核验'; note=f'格式暂不支持（{p.suffix.lower() or "无扩展名"}）'; h=''
@@ -138,11 +127,27 @@ def scan(d,progress=lambda s:None):
                     note='ZIP 加密条目，无法核验'
                 elif unix_mode == 0o120000:
                     note='ZIP 符号链接条目，未跟随或核验'
+                elif is_json:
+                    try:
+                        with z.open(m) as stream:
+                            while stream.read(1048576): pass
+                    except (zipfile.BadZipFile, RuntimeError, EOFError, OSError, zlib.error) as exc:
+                        raise ValueError(f'ZIP 完整性校验失败：{file.name} · {m.filename} · {str(exc)[:120]}')
+                    continue
                 elif m.file_size == 0:
                     note='空文件（0 bytes），未进行内容匹配'
                 elif p.suffix.lower() in ('.jpg','.jpeg','.jfif','.png','.mp4'):
-                    with z.open(m) as f: h=digest(f)
+                    try:
+                        with z.open(m) as f: h=digest(f)
+                    except (zipfile.BadZipFile, RuntimeError, EOFError, OSError, zlib.error) as exc:
+                        raise ValueError(f'ZIP 完整性校验失败：{file.name} · {m.filename} · {str(exc)[:120]}')
                     if h in seen: status,note='重复','源包中已有相同内容'
+                else:
+                    try:
+                        with z.open(m) as stream:
+                            while stream.read(1048576): pass
+                    except (zipfile.BadZipFile, RuntimeError, EOFError, OSError, zlib.error) as exc:
+                        raise ValueError(f'ZIP 完整性校验失败：{file.name} · {m.filename} · {str(exc)[:120]}')
                     elif h in idx:
                         status,note='已匹配','内容校验值相同'
                         for suffix in ('.json','.supplemental-metadata.json'):
