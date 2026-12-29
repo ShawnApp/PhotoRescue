@@ -1,5 +1,5 @@
 from language import english
-import os, json, zipfile, hashlib, base64, tempfile, shutil, threading, subprocess, webbrowser, secrets, sys, time, re
+import os, json, zipfile, hashlib, base64, tempfile, shutil, threading, subprocess, webbrowser, secrets, sys, time, re, zlib
 from pathlib import Path
 from urllib import request,parse
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
@@ -71,6 +71,13 @@ def demo():
             if n==2: z.writestr('相册/现场.heic',b'demo')
     return folder,target
 
+def drain_member(z,member,archive):
+    try:
+        with z.open(member) as stream:
+            while stream.read(1048576): pass
+    except (zipfile.BadZipFile, RuntimeError, EOFError, OSError, zlib.error) as exc:
+        raise ValueError(f'ZIP 完整性校验失败：{archive.name} · {member.filename} · {str(exc)[:120]}')
+
 def scan(d,progress=lambda s:None):
     mode=d['mode']
     if mode=='demo':
@@ -108,14 +115,39 @@ def scan(d,progress=lambda s:None):
     rows=[]; seen=set()
     for file in files:
         with zipfile.ZipFile(file) as z:
-            for i,m in enumerate(z.infolist()):
-                if m.is_dir() or m.filename.lower().endswith('.json'): continue
+            # Reject duplicate paths: ZipInfo lookup and sidecar association would
+            # otherwise be ambiguous. Validate each readable member while scanning
+            # it, avoiding a second full decompression pass over multi-GB archives.
+            members=z.infolist()
+            member_names=[m.filename for m in members if not m.is_dir()]
+            duplicates=[name for name,count in Counter(member_names).items() if count>1]
+            if duplicates:
+                raise ValueError(f'ZIP 存在重复条目路径，无法无歧义核验：{file.name} · {duplicates[0]}')
+            for i,m in enumerate(members):
+                if m.is_dir(): continue
+                is_json=m.filename.lower().endswith('.json')
                 if i%10==0: progress(f'{file.name} · 已检查 {len(rows)} 项')
                 p=Path(m.filename); name=p.name
-                status='未核验'; note='格式暂不支持'; h=''
-                if p.suffix.lower() in ('.jpg','.jpeg','.jfif','.png','.mp4') and m.file_size:
-                    with z.open(m) as f: h=digest(f)
-                    if h in seen: status,note='重复','源包中已有相同内容'
+                status='未核验'; note=f'格式暂不支持（{p.suffix.lower() or "无扩展名"}）'; h=''
+                unix_mode=(m.external_attr >> 16) & 0o170000
+                if is_json:
+                    if not (m.flag_bits & 0x1): drain_member(z,m,file)
+                    continue
+                if m.flag_bits & 0x1:
+                    note='ZIP 加密条目，无法核验'
+                elif unix_mode == 0o120000:
+                    drain_member(z,m,file)
+                    note='ZIP 符号链接条目，未跟随或核验'
+                elif m.file_size == 0:
+                    drain_member(z,m,file)
+                    note='空文件（0 bytes），未进行内容匹配'
+                elif p.suffix.lower() in ('.jpg','.jpeg','.jfif','.png','.mp4'):
+                    try:
+                        with z.open(m) as stream: h=digest(stream)
+                    except (zipfile.BadZipFile, RuntimeError, EOFError, OSError, zlib.error) as exc:
+                        raise ValueError(f'ZIP 完整性校验失败：{file.name} · {m.filename} · {str(exc)[:120]}')
+                    if h in seen:
+                        status,note='重复','源包中已有相同内容'
                     elif h in idx:
                         status,note='已匹配','内容校验值相同'
                         for suffix in ('.json','.supplemental-metadata.json'):
@@ -133,6 +165,8 @@ def scan(d,progress=lambda s:None):
                         note='同名但内容不同' if name.casefold() in names else '当前索引未找到相同内容'
                         if name in log: note+=' · 同名日志提示'+log[name]
                     seen.add(h)
+                else:
+                    drain_member(z,m,file)
                 rows.append(dict(file=str(file),path=m.filename,i=i,h=h,status=status,note=note))
     if not rows: raise ValueError('没有媒体条目')
     return dict(session=secrets.token_hex(12),rows=rows,src=str(src),target=str(target or ''),mode=mode)

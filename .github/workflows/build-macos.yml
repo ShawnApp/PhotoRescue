@@ -1,0 +1,67 @@
+name: Build macOS app
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["main", "hardening/**"]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-arm64:
+    runs-on: macos-14
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify Apple Silicon runner
+        run: |
+          test "$(uname -m)" = "arm64"
+          python3 --version
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install pinned build tool
+        run: python -m pip install --disable-pip-version-check "pyinstaller==6.22.3"
+      - name: Compile and test
+        run: |
+          python -m compileall -q .
+          python -m unittest -v
+      - name: Build app bundle
+        run: bash build.sh
+      - name: Create checksum manifest
+        run: |
+          cd dist
+          shasum -a 256 PhotoRescue-macOS-arm64.zip > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PhotoRescue-macOS-arm64
+          path: |
+            dist/PhotoRescue-macOS-arm64.zip
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
+
+  draft-release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build-arm64
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: PhotoRescue-macOS-arm64
+          path: dist
+      - name: Create draft GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          generate_release_notes: true
+          files: |
+            dist/PhotoRescue-macOS-arm64.zip
+            dist/SHA256SUMS.txt
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

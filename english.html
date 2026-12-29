@@ -65,7 +65,7 @@ function render(){
 function count(){$('copy').textContent='Copy selected originals ('+chosen.size+')'}
 $('search').oninput=()=>{page=0;render()};$('prev').onclick=()=>{page--;render()};$('next').onclick=()=>{page++;render()}
 $('all').onclick=()=>{visible.forEach(i=>{if(data.rows[i].status=='Unmatched')chosen.add(i)});render()}
-$('report').onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({summary:$('delta').textContent,...data},null,2)]));a.download='PhotoRescue.json';a.click()}
+$('report').onclick=()=>{let {session,...reportData}=data;let report={schema_version:1,generated_at:new Date().toISOString(),summary:$('delta').textContent,...reportData};let a=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));a.href=url;a.download='PhotoRescue-audit-v1.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 $('copy').onclick=async()=>{if(!chosen.size||!val('out'))return alert('Select unmatched items and an output folder')
  let s=await call({action:'copy',session:data.session,ids:[...chosen],out:val('out')});$('done').textContent=s.msg||''
  if(s.path&&data.mode=='demo'){demoPath=s.path;$('simulate').hidden=false}}

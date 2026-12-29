@@ -28,7 +28,7 @@ From the extracted source folder on macOS with Python 3.9+ installed, run `pytho
 - Select a folder of original files, excluding previews and caches. For experimental Immich support, supply a trusted HTTPS server URL and an **asset.read** key. HTTP is accepted on localhost. The client uses paginated metadata search, tested with a simulated Immich 4.0.1 interface. Live-server testing is pending.
 - Optional immich-go text logs provide filename hints only. JPEG, JFIF, PNG and MP4 files are compared by SHA-1 to interoperate with the Immich index. A match is evidence about the visible index, not a restore test. Only exact adjacent JSON names support a limited date check against server timestamps.
 - **Unmatched does not mean lost.** Edited, transcoded, hidden, offline or inaccessible files may be unmatched. Review candidates before copying. The app prefixes filenames and writes a mapping manifest. It does not merge sidecars, restore album membership or upload anything. Retain independent backups and never delete originals based on this report.
-- Scans read entire files and can take hours. Keep the browser session open. Only use trusted archives. Use a separate output directory outside both libraries.
+- ZIP CRC is checked as each entry is read during the scan; unsupported entries are streamed to EOF for integrity checking but remain marked unchecked. Duplicate member paths abort the scan because they make file/sidecar selection ambiguous. This avoids a separate full decompression pass over large archives. Scans read entire files and can take hours. Keep the browser session open. Only use trusted archives. Use a separate output directory outside both libraries.
 
 ## Privacy and feedback
 
