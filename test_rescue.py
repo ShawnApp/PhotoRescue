@@ -119,8 +119,8 @@ class Test(u.TestCase):
             z.writestr('locked.jpg',b'private')
             z.writestr('readable.png',b'public')
         raw=bytearray(locked.read_bytes())
-        local=raw.find(b'PK\\x03\\x04')
-        central=raw.find(b'PK\\x01\\x02')
+        local=raw.find(b'PK\x03\x04')
+        central=raw.find(b'PK\x01\x02')
         flags=int.from_bytes(raw[local+6:local+8],'little') | 1
         raw[local+6:local+8]=flags.to_bytes(2,'little')
         flags=int.from_bytes(raw[central+8:central+10],'little') | 1
