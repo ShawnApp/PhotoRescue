@@ -88,6 +88,18 @@ class Test(u.TestCase):
             with self.assertRaisesRegex(ValueError, 'ZIP 完整性校验失败'):
                 scan(self.d)
 
+    def test_empty_and_unsupported_are_explicit(self):
+        with zipfile.ZipFile(self.z,'a') as z:
+            z.writestr('empty.jpg',b'')
+            z.writestr('animation.gif',b'GIF89a')
+        a=scan(self.d)
+        empty=next(r for r in a['rows'] if r['path']=='empty.jpg')
+        unsupported=next(r for r in a['rows'] if r['path']=='animation.gif')
+        self.assertEqual(empty['status'],'未核验')
+        self.assertIn('0 bytes',empty['note'])
+        self.assertEqual(unsupported['status'],'未核验')
+        self.assertIn('.gif',unsupported['note'])
+
     def test_gap(self):
         self.z.rename(self.root/'takeout-003.zip')
         with self.assertRaises(ValueError): scan(self.d)
