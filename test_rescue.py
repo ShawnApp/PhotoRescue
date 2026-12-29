@@ -100,6 +100,19 @@ class Test(u.TestCase):
         self.assertEqual(unsupported['status'],'未核验')
         self.assertIn('.gif',unsupported['note'])
 
+    def test_real_member_crc_corruption_aborts_scan(self):
+        damaged=self.root/'damaged.zip'
+        with zipfile.ZipFile(damaged,'w',compression=zipfile.ZIP_STORED) as z:
+            z.writestr('image.jpg',b'original-image-bytes')
+        raw=bytearray(damaged.read_bytes())
+        name_len=int.from_bytes(raw[26:28],'little')
+        extra_len=int.from_bytes(raw[28:30],'little')
+        data_offset=30+name_len+extra_len
+        raw[data_offset] ^= 0x01
+        damaged.write_bytes(raw)
+        with self.assertRaisesRegex(ValueError,'ZIP 完整性校验失败'):
+            scan(self.d)
+
     def test_encrypted_entry_is_unchecked_without_blocking_readable_entries(self):
         locked=self.root/'locked.zip'
         with zipfile.ZipFile(locked,'w') as z:
