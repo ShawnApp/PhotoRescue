@@ -112,6 +112,10 @@ def scan(d,progress=lambda s:None):
             # Encrypted entries cannot be checked without a password, so keep them
             # explicitly unverified while still validating all other members.
             members=z.infolist()
+            member_names=[m.filename for m in members if not m.is_dir()]
+            duplicates=[name for name,count in Counter(member_names).items() if count>1]
+            if duplicates:
+                raise ValueError(f'ZIP 存在重复条目路径，无法无歧义核验：{file.name} · {duplicates[0]}')
             if any(m.flag_bits & 0x1 for m in members):
                 for member in members:
                     if member.is_dir() or member.flag_bits & 0x1: continue
